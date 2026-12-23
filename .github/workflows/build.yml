@@ -3,7 +3,6 @@ name: Build and release
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -17,6 +16,8 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
@@ -26,9 +27,8 @@ jobs:
           node --check "$env:RUNNER_TEMP/main.mjs"
 
       - name: Build add-on
-        env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
-        run: ./.github/scripts/build.ps1 -Tag "$env:TAG"
+        id: build
+        run: ./.github/scripts/build.ps1
 
       - uses: actions/upload-artifact@v7
         with:
@@ -38,14 +38,14 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+      TAG: v${{ needs.build.outputs.version }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -56,8 +56,8 @@ jobs:
         run: |
           gh release view $env:TAG *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG dist/ChestOrganizer.mcaddon --clobber
-          } else {
-            gh release create $env:TAG dist/ChestOrganizer.mcaddon --verify-tag --generate-notes --title "Chest Organizer $env:TAG"
+            Write-Host "::notice::$env:TAG is already released. Raise the version in manifest.json to release again."
+            exit 0
           }
+          gh release create $env:TAG dist/ChestOrganizer.mcaddon --target $env:GITHUB_SHA --generate-notes --title "Chest Organizer $env:TAG"
           exit $LASTEXITCODE

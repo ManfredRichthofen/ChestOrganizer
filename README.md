@@ -170,9 +170,9 @@ GitHub Actions builds `ChestOrganizer.mcaddon` on every push to `main` and every
 To release a version:
 
 1. Update all the version numbers for the pack in `manifest.json`
-2. Commit, then push a matching tag, such as `v1.2.1`
+2. Commit and push to `main`
 
-This creates a GitHub release with the add-on attached.
+This creates a GitHub release and tag for the new version, with the add-on attached. Pushes that don't change the version only build it.
 
 ## Contributing
 

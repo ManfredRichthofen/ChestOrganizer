@@ -10,11 +10,12 @@ A Minecraft Bedrock add-on that automatically organizes chest contents when you 
 - **Smart Item Grouping**: Items of the same type are grouped together and sorted alphabetically
 - **Stack Combining**: Partial stacks of the same item are automatically combined
 - **Manual Organization**: Use chat commands to organize multiple chests at once
+- **Quick Deposit**: Sneak and use a chest to move matching items from your inventory into it
 - **Lightweight**: Minimal performance impact on your world
 
 ## Requirements
 
-- Minecraft Bedrock Edition 1.20.0 or higher
+- Minecraft Bedrock Edition 26.70 or higher
 - World with "Beta APIs" experiments enabled
 - Behavior Packs enabled in world settings
 
@@ -67,6 +68,14 @@ You can also organize chests manually using chat commands:
 
 This will organize all chests within a 5-block radius of your current position.
 
+### Quick Deposit
+
+Sneak and use (right-click, or tap on touch) a chest. Items in your inventory that stack with something already in the chest are moved into it, without opening it.
+
+- Your hotbar, locked items and unstackable items such as tools are never moved
+- Anything that doesn't fit stays in your inventory
+- While you hold a block or an item that does something to a chest, such as an axe, bucket, sign or honeycomb, sneaking works as usual
+
 ### Organization Rules
 
 1. **Item Grouping**: All items of the same type are placed together
@@ -78,6 +87,10 @@ This will organize all chests within a 5-block radius of your current position.
 
 - Regular Chests (`minecraft:chest`)
 - Trapped Chests (`minecraft:trapped_chest`)
+- Copper Chests
+- Add-on chests with `chest` as a word in their ID, such as `iron_chest` or `gold_chest` from any add-on (including Bedrock Reimagined)
+
+Ender chests, chest boats and chest minecarts are ignored. Chests containing locked items are skipped, since add-ons often use those as menu buttons.
 
 ## Chat Messages
 
@@ -106,7 +119,7 @@ The add-on provides feedback through chat messages:
 ## Limitations
 
 - **Experimental Features**: Requires "Beta APIs" to be enabled in world experiments
-- **Version Requirement**: Only works with Minecraft Bedrock 1.20.0 or higher
+- **Version Requirement**: Only works with Minecraft Bedrock 26.70 or higher
 - **Detection Delay**: There may be a small delay in detecting when a chest is closed
 - **Range Limit**: Manual organization command works within a 5-block radius
 
@@ -115,14 +128,14 @@ The add-on provides feedback through chat messages:
 ### Add-on Not Working
 
 1. **Check Experiments**: Make sure "Beta APIs" is enabled in your world's experiments
-2. **Check Version**: Ensure you're running Minecraft Bedrock 1.20.0 or higher
+2. **Check Version**: Ensure you're running Minecraft Bedrock 26.70 or higher
 3. **Check Activation**: Verify the add-on is enabled in your world's behavior packs
 4. **Restart World**: Try leaving and rejoining the world
 
 ### Chests Not Organizing
 
 1. **Distance Check**: Make sure you're moving far enough away from the chest (more than 6 blocks)
-2. **Chest Type**: Verify you're using regular chests or trapped chests
+2. **Chest Type**: Verify you're using a supported chest type (see above)
 3. **Permissions**: Ensure you have permission to interact with chests in the world
 
 ### Manual Command Not Working
@@ -149,6 +162,17 @@ ChestOrganizer/
 │   └── main.js           # Main script with organization logic
 └── README.md             # This documentation
 ```
+
+### Building and Releasing
+
+GitHub Actions builds `ChestOrganizer.mcaddon` on every push to `main` and every pull request. To build it locally, run `.github/scripts/build.ps1` in PowerShell.
+
+To release a version:
+
+1. Update all the version numbers for the pack in `manifest.json`
+2. Commit, then push a matching tag, such as `v1.2.1`
+
+This creates a GitHub release with the add-on attached.
 
 ## Contributing
 

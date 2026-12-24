@@ -6,7 +6,7 @@ A Minecraft Bedrock add-on that automatically organizes chest contents when you 
 
 ## Features
 
-- **Automatic Organization**: Chests are automatically organized when you move away from them (closing them)
+- **Automatic Organization**: Chests are automatically organized as soon as you close them
 - **Smart Item Grouping**: Items of the same type are grouped together and sorted alphabetically
 - **Stack Combining**: Partial stacks of the same item are automatically combined
 - **Manual Organization**: Use chat commands to organize multiple chests at once
@@ -53,11 +53,10 @@ Download the [`ChestOrganizer.mcaddon`](https://github.com/erielmiquilino/ChestO
 
 ### Automatic Organization
 
-1. **Detection**: The add-on detects when you open a chest
-2. **Monitoring**: It monitors your distance from the chest
-3. **Organization**: When you move away from the chest (closing it), it automatically organizes the contents
-4. **Sorting**: Items are grouped by type and sorted alphabetically
-5. **Stack Combination**: Partial stacks of the same item are automatically combined
+1. **Detection**: The add-on detects when you close a chest
+2. **Organization**: It organizes the contents right away, or once the last player closes the chest if several have it open
+3. **Sorting**: Items are grouped by type and sorted alphabetically
+4. **Stack Combination**: Partial stacks of the same item are automatically combined
 
 ### Manual Organization Commands
 
@@ -70,7 +69,7 @@ This will organize all chests within a 5-block radius of your current position.
 
 ### Quick Deposit
 
-Sneak and use (right-click, or tap on touch) a chest. Items in your inventory that stack with something already in the chest are moved into it, without opening it.
+Sneak and use (right-click, or tap on touch) a chest. Items in your inventory that stack with something already in the chest are moved into it, without opening it. The chest is then organized.
 
 - Your hotbar, locked items and unstackable items such as tools are never moved
 - Anything that doesn't fit stays in your inventory
@@ -104,9 +103,8 @@ The add-on provides feedback through chat messages:
 
 ### How Detection Works
 
-- The add-on tracks when players interact with chests
-- It monitors the distance between the player and the chest every second (20 ticks)
-- When the distance exceeds 6 blocks, it considers the chest "closed" and organizes it
+- The add-on listens for the game's container open and close events
+- Some add-on chests may not fire a close event. Those are organized when the player is more than 6 blocks away, checked every second (20 ticks)
 - Invalid players are automatically cleaned up from the tracking system
 
 ### Performance Considerations
@@ -120,7 +118,7 @@ The add-on provides feedback through chat messages:
 
 - **Experimental Features**: Requires "Beta APIs" to be enabled in world experiments
 - **Version Requirement**: Only works with Minecraft Bedrock 26.70 or higher
-- **Detection Delay**: There may be a small delay in detecting when a chest is closed
+- **Detection Delay**: Add-on chests that don't fire a close event are only organized once you walk away
 - **Range Limit**: Manual organization command works within a 5-block radius
 
 ## Troubleshooting
@@ -134,7 +132,7 @@ The add-on provides feedback through chat messages:
 
 ### Chests Not Organizing
 
-1. **Distance Check**: Make sure you're moving far enough away from the chest (more than 6 blocks)
+1. **Distance Check**: For add-on chests, try moving more than 6 blocks away from the chest
 2. **Chest Type**: Verify you're using a supported chest type (see above)
 3. **Permissions**: Ensure you have permission to interact with chests in the world
 

@@ -174,13 +174,111 @@ function isOtherHalfOfSortedChest(entry, sortedEntries) {
     });
 }
 
-// Chests that players have opened, keyed by player and chest so one player can have several
+// The chest each player has open right now, keyed by player ID (a player can only have one open)
+const viewedChests = new Map();
+
+function toBlockLocation({ x, y, z }) {
+    return { x: Math.floor(x), y: Math.floor(y), z: Math.floor(z) };
+}
+
+function isSameOrAdjacent(a, b) {
+    return a.y === b.y && Math.abs(a.x - b.x) + Math.abs(a.z - b.z) <= 1;
+}
+
+function isBeingViewed(dimensionId, location, container) {
+    const here = toBlockLocation(location);
+    return [...viewedChests.values()].some(viewed => {
+        if (viewed.dimensionId !== dimensionId || !isSameOrAdjacent(viewed.location, here)) {
+            return false;
+        }
+        // Only a double chest can be open through the block next to it
+        const isSameBlock = viewed.location.x === here.x && viewed.location.z === here.z;
+        return isSameBlock || container.size > 27;
+    });
+}
+
+// Organizes a chest unless someone has it open. In that case it's organized when they close it.
+function organizeUnlessViewed(dimensionId, location, getContainer) {
+    const container = getContainer();
+    if (!container || isBeingViewed(dimensionId, location, container)) {
+        return false;
+    }
+    return organizeContainer(container);
+}
+
+function handleContainerOpened(source, dimension, location) {
+    // Mobs such as copper golems open chests too
+    if (source.entity?.typeId === 'minecraft:player') {
+        viewedChests.set(source.entity.id, { dimensionId: dimension.id, location: toBlockLocation(location) });
+    }
+}
+
+function handleContainerClosed(source, dimension, location, getContainer) {
+    const player = source.entity;
+    if (player?.typeId !== 'minecraft:player') {
+        return;
+    }
+    const playerId = player.id;
+    const dimensionId = dimension.id;
+    const closedLocation = toBlockLocation(location);
+    viewedChests.delete(playerId);
+
+    // The distance check isn't needed for this chest anymore
+    for (const [key, chestData] of openedChests.entries()) {
+        if (chestData.playerId === playerId && chestData.dimensionId === dimensionId &&
+            isSameOrAdjacent(toBlockLocation(chestData.location), closedLocation)) {
+            openedChests.delete(key);
+        }
+    }
+
+    // Let the game finish closing the chest first
+    system.run(() => {
+        try {
+            if (organizeUnlessViewed(dimensionId, closedLocation, getContainer) && player.isValid) {
+                player.sendMessage('§a[Organizer] Chest organized automatically!');
+            }
+        } catch (error) {
+            console.warn('Error organizing closed chest:', error);
+        }
+    });
+}
+
+world.afterEvents.blockContainerOpened.subscribe(({ block, dimension, openSource }) => {
+    if (isChestId(block.typeId)) {
+        handleContainerOpened(openSource, dimension, block.location);
+    }
+});
+
+world.afterEvents.blockContainerClosed.subscribe(({ block, dimension, closeSource }) => {
+    // Not filtered by chest ID: a broken chest must still be cleared from viewedChests
+    handleContainerClosed(closeSource, dimension, block.location, () => getChestContainer(block));
+});
+
+world.afterEvents.entityContainerOpened.subscribe(({ entity, openSource }) => {
+    if (entity.isValid && isChestId(entity.typeId)) {
+        handleContainerOpened(openSource, entity.dimension, entity.location);
+    }
+});
+
+world.afterEvents.entityContainerClosed.subscribe(({ entity, closeSource }) => {
+    if (!entity.isValid) {
+        if (closeSource.entity) {
+            viewedChests.delete(closeSource.entity.id);
+        }
+    } else if (isChestId(entity.typeId)) {
+        handleContainerClosed(closeSource, entity.dimension, entity.location,
+            () => entity.isValid ? getInventory(entity) : undefined);
+    }
+});
+
+// Chests that players have used, keyed by player and chest so one player can have several.
+// Fallback for add-on chests that don't fire a close event: organized when the player walks away.
 const openedChests = new Map();
 
 function trackOpenedChest(player, dimension, location, getContainer) {
     const { x, y, z } = location;
     const key = [player.id, dimension.id, Math.floor(x), Math.floor(y), Math.floor(z)].join('|');
-    openedChests.set(key, { player, getContainer, location });
+    openedChests.set(key, { player, playerId: player.id, dimensionId: dimension.id, getContainer, location });
 }
 
 // --- Quick deposit: sneak + use a chest to move matching items into it ---
@@ -245,10 +343,12 @@ function depositMatchingItems(player, chest) {
             continue;
         }
         result.matched = true;
-        inventory.transferItem(slot, chest);
-        
-        // Count what actually left the slot; anything that didn't fit stays there
-        const remaining = inventory.getItem(slot)?.amount ?? 0;
+        // Write the slot explicitly instead of using transferItem, which can leave the moved items
+        // showing in the player's inventory. Anything that didn't fit stays in the slot.
+        const leftover = chest.addItem(item.clone());
+        inventory.setItem(slot, leftover);
+
+        const remaining = leftover?.amount ?? 0;
         result.moved += item.amount - remaining;
         if (remaining > 0) {
             result.full = true;
@@ -298,6 +398,7 @@ function handleDepositGesture(eventData, getContainer, onDeposited) {
 
 world.afterEvents.playerLeave.subscribe(({ playerId }) => {
     lastDepositTicks.delete(playerId);
+    viewedChests.delete(playerId);
 });
 
 // Event listener for when a player interacts with a block
@@ -307,11 +408,12 @@ world.beforeEvents.playerInteractWithBlock.subscribe((eventData) => {
     // Check if it's a chest
     if (isChestId(block.typeId)) {
         const getContainer = () => getChestContainer(block);
-        const track = () => trackOpenedChest(player, block.dimension, block.location, getContainer);
-        
-        // A chest that was deposited into is organized later, just like one that was opened
-        if (!handleDepositGesture(eventData, getContainer, track)) {
-            track();
+        const { dimension, location } = block;
+
+        // Depositing never opens the chest, so organize it right away
+        const organize = () => organizeUnlessViewed(dimension.id, location, getContainer);
+        if (!handleDepositGesture(eventData, getContainer, organize)) {
+            trackOpenedChest(player, dimension, location, getContainer);
         }
     }
 });
@@ -322,20 +424,21 @@ world.beforeEvents.playerInteractWithEntity.subscribe((eventData) => {
     
     if (isChestId(target.typeId)) {
         const getContainer = () => getInventory(target);
-        const track = () => trackOpenedChest(player, target.dimension, target.location, getContainer);
-        
-        if (!handleDepositGesture(eventData, getContainer, track)) {
-            track();
+        const { dimension, location } = target;
+
+        const organize = () => organizeUnlessViewed(dimension.id, location, getContainer);
+        if (!handleDepositGesture(eventData, getContainer, organize)) {
+            trackOpenedChest(player, dimension, location, getContainer);
         }
     }
 });
 
-// System to detect when chest is closed
+// Fallback for chests that don't fire a close event: assume closed once the player is far away
 system.runInterval(() => {
     const playersToNotify = new Set(); // One message per player, even if several chests were sorted
     
     for (const [key, chestData] of openedChests.entries()) {
-        const { player, getContainer, location } = chestData;
+        const { player, playerId, dimensionId, getContainer, location } = chestData;
         
         try {
             // Check if player still exists and is near the chest
@@ -347,8 +450,14 @@ system.runInterval(() => {
             
             // If player moved too far away (chest closed) or no longer exists
             if (distance > 6 || !player.isValid) {
+                // Too far away to still have this chest open
+                const viewed = viewedChests.get(playerId);
+                if (viewed?.dimensionId === dimensionId && isSameOrAdjacent(viewed.location, toBlockLocation(location))) {
+                    viewedChests.delete(playerId);
+                }
+
                 // Organize the chest
-                const success = organizeContainer(getContainer());
+                const success = organizeUnlessViewed(dimensionId, location, getContainer);
                 
                 if (success && player.isValid) {
                     playersToNotify.add(player);

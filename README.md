@@ -95,7 +95,7 @@ Ender chests, chest boats and chest minecarts are ignored. Chests containing loc
 
 The add-on provides feedback through chat messages:
 
-- `§a[Organizer] Chest organized automatically!` - When a chest is automatically organized
+- `§a[Organizer] Chest organized` - Shown above the hotbar instead of in chat, only when closing a chest actually changed its contents
 - `§a[Organizer] X chest(s) organized!` - When using manual organization command
 - `§c[Organizer] No chests found nearby!` - When no chests are found near you during manual organization
 

@@ -111,11 +111,12 @@ function restoreContainer(container, originalSlots) {
     });
 }
 
-// Function to organize a chest's container
+// Function to organize a chest's container.
+// Returns undefined if it couldn't be organized, otherwise whether anything had to change.
 function organizeContainer(container) {
     try {
         if (!container) {
-            return false;
+            return undefined;
         }
         
         // Collect all items, remembering their original slots
@@ -127,23 +128,31 @@ function organizeContainer(container) {
         
         // Locked items are usually add-on UI buttons or fillers that must stay in their slots
         if (items.some(item => item.lockMode !== ItemLockMode.none)) {
-            return false;
+            return undefined;
         }
         
         // Work out the result on copies before touching the chest
         const organizedItems = organizeItems(items.map(item => item.clone()));
         
+        // Sorting keeps the order of same-type stacks, so equal types and amounts mean nothing moved
+        const changed = originalSlots.some((item, index) =>
+            item?.typeId !== organizedItems[index]?.typeId || item?.amount !== organizedItems[index]?.amount
+        );
+        if (!changed) {
+            return { changed: false };
+        }
+
         try {
             writeContainer(container, organizedItems);
         } catch (error) {
             restoreContainer(container, originalSlots);
             throw error;
         }
-        
-        return true;
+
+        return { changed: true };
     } catch (error) {
         console.warn('Error organizing chest:', error);
-        return false;
+        return undefined;
     }
 }
 
@@ -198,12 +207,13 @@ function isBeingViewed(dimensionId, location, container) {
 }
 
 // Organizes a chest unless someone has it open. In that case it's organized when they close it.
+// Returns true only if items were actually moved.
 function organizeUnlessViewed(dimensionId, location, getContainer) {
     const container = getContainer();
     if (!container || isBeingViewed(dimensionId, location, container)) {
         return false;
     }
-    return organizeContainer(container);
+    return organizeContainer(container)?.changed ?? false;
 }
 
 function handleContainerOpened(source, dimension, location) {
@@ -235,7 +245,7 @@ function handleContainerClosed(source, dimension, location, getContainer) {
     system.run(() => {
         try {
             if (organizeUnlessViewed(dimensionId, closedLocation, getContainer) && player.isValid) {
-                player.sendMessage('§a[Organizer] Chest organized automatically!');
+                player.onScreenDisplay.setActionBar('§a[Organizer] Chest organized');
             }
         } catch (error) {
             console.warn('Error organizing closed chest:', error);
@@ -473,7 +483,7 @@ system.runInterval(() => {
     }
     
     playersToNotify.forEach(player => {
-        player.sendMessage('§a[Organizer] Chest organized automatically!');
+        player.onScreenDisplay.setActionBar('§a[Organizer] Chest organized');
     });
 }, 20); // Run every second (20 ticks)
 
